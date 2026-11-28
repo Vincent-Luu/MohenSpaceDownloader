@@ -9,6 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// 默认测源码目录；E2E_EXT_DIR 可指向解压后的发布包，验证产物同样可用
+const EXT_DIR = process.env.E2E_EXT_DIR ? path.resolve(ROOT, process.env.E2E_EXT_DIR) : ROOT;
 const CHROME =
   process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const KEY = process.argv[2] || process.env.MOHEN_KEY || '';
@@ -178,8 +180,8 @@ async function main() {
   const args = [
     `--user-data-dir=${profile}`,
     `--remote-debugging-port=${PORT}`,
-    `--load-extension=${ROOT}`,
-    `--disable-extensions-except=${ROOT}`,
+    `--load-extension=${EXT_DIR}`,
+    `--disable-extensions-except=${EXT_DIR}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-search-engine-choice-screen',

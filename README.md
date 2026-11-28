@@ -96,6 +96,17 @@ Chrome 默认下载目录下的 `墨痕资源/`：
 | 看不到悬浮面板 | 确认地址在 `wlxx.mo-hen.com/wlxx/home/stuspace/` 下；刷新页面 |
 | 索引数据异常 | `chrome://extensions` 中点插件「检查视图」查看控制台；或在管理页重新建立索引 |
 
+## 构建发布包
+
+```bash
+node scripts/build.mjs        # 或 npm run build
+```
+
+会生成 `dist/mohen-space-downloader-<version>.zip`：`manifest.json` 位于根目录，可直接
+`chrome://extensions → 加载已解压` 解压使用，或上传到 Chrome Web Store；同目录下的
+`SHA256SUMS.txt` 是产物校验值。打包只包含运行必需的 `manifest.json`、`src/`、`icons/`
+与 README，不含测试与开发脚本，且构建可复现（固定时间戳）。
+
 ## 开发
 
 ```bash
