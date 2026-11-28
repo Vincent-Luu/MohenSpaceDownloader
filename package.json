@@ -1,0 +1,14 @@
+{
+  "name": "mohen-space-downloader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "墨痕教育学生共享空间（电子资源库）的 Chrome 下载与索引插件",
+  "scripts": {
+    "test": "node --test tests/",
+    "smoke": "node scripts/smoke-api.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

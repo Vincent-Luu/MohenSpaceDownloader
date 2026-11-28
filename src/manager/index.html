@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>墨痕资源库</title>
+    <link rel="stylesheet" href="manager.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="logo">墨</span>
+          <div class="brand-text">
+            <h1>墨痕资源库</h1>
+            <p id="index-status" class="muted">尚未建立索引</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-open-site" class="btn ghost" type="button">打开站点</button>
+          <button id="btn-settings" class="btn ghost" type="button">设置</button>
+          <button id="btn-build" class="btn primary" type="button">建立索引</button>
+          <button id="btn-cancel" class="btn danger hidden" type="button">取消</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <section id="setup" class="panel setup hidden">
+        <h2>接入你的资源库</h2>
+        <p class="muted">
+          粘贴浏览器里打开的资源库链接（形如
+          <code>https://wlxx.mo-hen.com/wlxx/home/stuspace/index.html?key=…</code>），或只填 key。
+          key 只保存在本地。
+        </p>
+        <div class="setup-form">
+          <input id="key-input" type="text" placeholder="粘贴站点链接或 key" autocomplete="off" spellcheck="false" />
+          <button id="btn-save-key" class="btn primary" type="button">保存并校验</button>
+        </div>
+        <p id="setup-error" class="error-text"></p>
+      </section>
+
+      <section id="progress-panel" class="panel progress-panel hidden">
+        <div class="progress-head">
+          <span id="progress-text">准备中…</span>
+          <span id="progress-eta" class="muted"></span>
+        </div>
+        <div class="progress-track"><div id="progress-bar"></div></div>
+      </section>
+
+      <section class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" class="search-icon" aria-hidden="true">
+            <path d="M10 18a8 8 0 1 1 5.3-2L21 21l-1.4 1.4-5.6-5.6A8 8 0 0 1 10 18zm0-2a6 6 0 1 0 0-12 6 6 0 0 0 0 12z" />
+          </svg>
+          <input id="search" type="search" placeholder="搜索文件名或路径，空格分隔多个关键词（如：生物 课件）" autocomplete="off" />
+          <kbd class="slash-hint">/</kbd>
+        </div>
+        <div id="sort" class="segmented" role="group" aria-label="排序方式">
+          <button type="button" data-value="relevance" class="active">相关度</button>
+          <button type="button" data-value="name">名称</button>
+          <button type="button" data-value="size">大小</button>
+          <button type="button" data-value="date">时间</button>
+        </div>
+      </section>
+
+      <section class="filters">
+        <div class="filter-row" id="filter-grades"></div>
+        <div class="filter-row" id="filter-subjects"></div>
+        <div class="filter-row" id="filter-exts"></div>
+        <div class="filter-row filter-meta">
+          <select id="size-filter" class="select" aria-label="按大小筛选">
+            <option value="">全部大小</option>
+            <option value="0-1048576">小于 1 MB</option>
+            <option value="1048576-10485760">1 – 10 MB</option>
+            <option value="10485760-104857600">10 – 100 MB</option>
+            <option value="104857600-">大于 100 MB</option>
+          </select>
+          <select id="date-filter" class="select" aria-label="按时间筛选">
+            <option value="">全部时间</option>
+            <option value="365">最近一年</option>
+            <option value="1095">最近三年</option>
+            <option value="older">三年以前</option>
+          </select>
+          <button id="btn-reset-filters" class="btn ghost small" type="button">重置筛选</button>
+        </div>
+      </section>
+
+      <section class="result-bar">
+        <div id="result-summary">尚未建立索引</div>
+        <div class="result-actions">
+          <label class="chk"><input type="checkbox" id="select-all" /> 全选当前结果</label>
+          <button id="btn-download-selected" class="btn primary" type="button" disabled>下载所选</button>
+        </div>
+      </section>
+
+      <div class="list-header">
+        <span></span>
+        <span>名称</span>
+        <span>所在目录</span>
+        <span class="num">大小</span>
+        <span class="num">更新时间</span>
+        <span></span>
+      </div>
+      <main id="list-viewport" class="list-viewport">
+        <div id="list-inner" class="list-inner"></div>
+        <div id="list-empty" class="list-empty hidden">
+          <p id="list-empty-text">还没有索引数据</p>
+        </div>
+      </main>
+    </main>
+
+    <section id="queue-panel" class="queue-panel hidden">
+      <div class="queue-head">
+        <strong>下载队列</strong>
+        <span id="queue-stats"></span>
+        <button id="btn-queue-retry" class="btn ghost small hidden" type="button">重试失败项</button>
+        <button id="btn-queue-toggle" class="btn ghost small" type="button">收起</button>
+      </div>
+      <div id="queue-body" class="queue-body"></div>
+    </section>
+
+    <div id="toast" class="toast hidden"></div>
+    <script type="module" src="manager.js"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>墨痕资源库</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <span class="logo">墨</span>
+      <input id="q" type="search" placeholder="搜索文件名…" autocomplete="off" autofocus />
+    </header>
+    <div id="status" class="status">读取索引…</div>
+    <main id="list"></main>
+    <footer>
+      <button id="open" class="btn primary" type="button">打开资源库</button>
+      <button id="build" class="btn" type="button">建立索引</button>
+    </footer>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
