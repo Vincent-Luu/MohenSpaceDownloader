@@ -403,6 +403,7 @@ async function main() {
 
     // 6) 页面内悬浮面板（需要 E2E_FOLDER_ID）
     let panel = null;
+    let inlineDownload = null;
     if (FOLDER_ID) {
       const siteUrl = `https://wlxx.mo-hen.com/wlxx/home/stuspace/index.html?key=${encodeURIComponent(KEY)}#/space?id=${encodeURIComponent(FOLDER_ID)}`;
       const siteTarget = await browser.send('Target.createTarget', { url: siteUrl });
@@ -429,6 +430,75 @@ async function main() {
          })()`,
       );
       log(`页面面板：${JSON.stringify(panel)}`);
+
+      // 6.1) 文件图标下方的内联下载按钮
+      // 站点不支持深链直接进入文件夹，这里像用户一样双击根列表里的「英语」进入 初二英语（含 1 个文件）
+      const nav = await evaluate(
+        browser,
+        siteSession,
+        `(() => {
+           const items = [...document.querySelectorAll('.list-item')];
+           const target = items
+             .slice(0, 6)
+             .find(el => (el.querySelector('.list-item-text')?.textContent || '').trim() === '英语');
+           if (!target) return { ok: false, count: items.length };
+           target.click();
+           target.click();
+           return { ok: true };
+         })()`,
+      );
+      await sleep(4500);
+      const inlineDebug = await evaluate(
+        browser,
+        siteSession,
+        `({
+           hash: location.hash,
+           buttonCount: document.querySelectorAll('.mohen-dl-btn').length,
+           debug: document.documentElement.dataset.mohenInline || '',
+           error: document.documentElement.dataset.mohenInlineError || '',
+           domItems: document.querySelectorAll('.list-item').length,
+           styleInjected: !!document.getElementById('mohen-inline-style')
+         })`,
+      );
+      log(`内联调试：${JSON.stringify({ nav, ...inlineDebug })}`);
+      const inline = await evaluate(
+        browser,
+        siteSession,
+        `({
+           count: document.querySelectorAll('.mohen-dl-btn').length,
+           labels: [...document.querySelectorAll('.mohen-dl-btn')].slice(0, 3).map(b => (b.textContent || '').trim())
+         })`,
+      );
+      const countBefore = await evaluate(
+        browser,
+        session,
+        `chrome.downloads.search({}).then(items => items.length)`,
+      );
+      const clicked = await evaluate(
+        browser,
+        siteSession,
+        `(() => {
+           const btn = document.querySelector('.mohen-dl-btn');
+           if (!btn) return false;
+           btn.click();
+           return true;
+         })()`,
+      );
+      await sleep(4500);
+      const afterInline = await evaluate(
+        browser,
+        session,
+        `chrome.downloads.search({}).then(items => ({
+           count: items.length,
+           last: items.length ? {
+             state: items[items.length - 1].state,
+             filename: items[items.length - 1].filename,
+             bytes: items[items.length - 1].bytesReceived
+           } : null
+         }))`,
+      );
+      inlineDownload = { ...inline, clicked, countBefore, after: afterInline };
+      log(`内联按钮：${JSON.stringify(inlineDownload)}`);
     } else {
       log('跳过页面面板测试（未提供 E2E_FOLDER_ID）');
     }
@@ -486,11 +556,20 @@ async function main() {
       search: searchResult,
       download: { query: downloadResult.summary, items: downloads },
       panel,
+      inlineDownload,
       popup,
       preset,
       errors: errors.slice(0, 10),
     };
     log('RESULT ' + JSON.stringify(report));
+
+    const inlinePass = inlineDownload
+      ? inlineDownload.count > 0 &&
+        inlineDownload.clicked &&
+        inlineDownload.after.count > inlineDownload.countBefore &&
+        (inlineDownload.after.last.state === 'complete' ||
+          inlineDownload.after.last.state === 'in_progress')
+      : true;
 
     const pass =
       meta &&
@@ -503,6 +582,7 @@ async function main() {
       ) &&
       popup.rows > 0 &&
       (panel ? panel.injected && panel.panelOpen && panel.rows > 0 : true) &&
+      inlinePass &&
       (preset ? preset.summary.includes('命中') : true) &&
       errors.length === 0;
     log(pass ? 'E2E PASS' : 'E2E FAIL');

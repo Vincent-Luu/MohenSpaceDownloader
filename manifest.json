@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "墨痕资源库下载器",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "为墨痕教育学生共享空间（电子资源库）建立本地索引，支持搜索、批量下载与断点续传。",
   "minimum_chrome_version": "114",
   "permissions": ["downloads", "storage", "unlimitedStorage"],

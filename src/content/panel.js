@@ -321,7 +321,15 @@
     return row;
   }
 
+  function folderNameNow() {
+    const hash = location.hash || '';
+    const q = hash.indexOf('?');
+    if (q < 0) return '';
+    return new URLSearchParams(hash.slice(q + 1)).get('name') || '';
+  }
+
   async function sendDownload(files) {
+    const folder = folderNameNow() || state.folderName;
     return chrome.runtime.sendMessage({
       type: 'download',
       origin: state.origin,
@@ -329,9 +337,193 @@
       files: files.map((f) => ({
         id: f._id,
         name: f.name,
-        path: state.folderName ? [state.folderName] : [],
+        path: folder ? [folder] : [],
       })),
     });
+  }
+
+  // ---------- 文件项内联下载按钮（图标下方） ----------
+
+  const INLINE_STYLE_ID = 'mohen-inline-style';
+  const BTN_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4L11 13.6V4a1 1 0 0 1 1-1zM5 19h14v2H5z"/></svg>';
+
+  const INLINE_CSS = `
+    .mohen-dl-btn {
+      position: absolute; left: 50%; transform: translateX(-50%); z-index: 3;
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      height: 20px; padding: 0 9px; margin: 0;
+      border-radius: 999px; border: 1px solid #e5e6eb; background: rgba(255,255,255,.96);
+      color: #1d2129; font: 500 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.10);
+      white-space: nowrap; transition: background .12s ease, color .12s ease, border-color .12s ease;
+    }
+    .mohen-dl-btn:hover { background: #000; border-color: #000; color: #fff; }
+    .mohen-dl-btn:active { transform: translateX(-50%) scale(.96); }
+    .mohen-dl-btn[data-state="busy"] { opacity: .65; cursor: default; }
+    .mohen-dl-btn svg { width: 10px; height: 10px; fill: currentColor; }
+  `;
+
+  function ensureInlineStyle() {
+    if (document.getElementById(INLINE_STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = INLINE_STYLE_ID;
+    style.textContent = INLINE_CSS;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  /**
+   * 内容脚本运行在隔离世界，读不到页面 Vue 实例上的 __vue__ 属性，
+   * 因此按当前目录的接口数据 + 文件名匹配来定位每一项。
+   */
+  const folderCache = { pid: '', items: [], at: 0, promise: null };
+
+  async function ensureFolderItems(pid, { force = false } = {}) {
+    if (!pid) return [];
+    if (!state.key) state.key = parseKey();
+    if (!state.key) return [];
+    const fresh = folderCache.pid === pid && folderCache.at > 0 && Date.now() - folderCache.at < 30000;
+    if (!force && fresh) return folderCache.items;
+    if (folderCache.promise && folderCache.pid === pid && !force) return folderCache.promise;
+
+    folderCache.pid = pid;
+    folderCache.promise = fetchChild(pid)
+      .then((list) => {
+        folderCache.items = list;
+        return list;
+      })
+      .catch(() => {
+        folderCache.items = [];
+        return [];
+      })
+      .finally(() => {
+        // 失败也记时间，避免 MutationObserver 反复重试造成请求风暴
+        folderCache.at = Date.now();
+        folderCache.promise = null;
+      });
+    return folderCache.promise;
+  }
+
+  function paintButton(btn, label) {
+    btn.innerHTML = `${BTN_ICON}<span>${label}</span>`;
+  }
+
+  function positionButton(el, btn) {
+    const img = el.querySelector('img.list-item-icon') || el.querySelector('img');
+    if (!img) return;
+    const itemRect = el.getBoundingClientRect();
+    const iconRect = img.getBoundingClientRect();
+    const top = Math.round(iconRect.bottom - itemRect.top - 8);
+    btn.style.top = `${Math.max(0, Math.min(top, itemRect.height - 24))}px`;
+  }
+
+  async function onInlineClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const btn = event.currentTarget;
+    const item = btn._item;
+    if (!item || btn.dataset.state === 'busy') return;
+    btn.dataset.state = 'busy';
+    paintButton(btn, '提交中');
+    try {
+      const res = await sendDownload([item]);
+      if (res && res.ok) {
+        paintButton(btn, '已提交');
+        toast(`已开始下载：${item.name}`);
+      } else {
+        paintButton(btn, '失败');
+        toast((res && res.error) || '下载失败', true);
+      }
+    } catch (e) {
+      paintButton(btn, '失败');
+      toast((e && e.message) || '下载失败', true);
+    }
+    setTimeout(() => {
+      delete btn.dataset.state;
+      paintButton(btn, '下载');
+    }, 1600);
+  }
+
+  function decorateFileItems() {
+    ensureInlineStyle();
+    const pid = parseRoute().id;
+    if (!pid) {
+      // 首页只有文件夹，清掉可能残留的按钮
+      document.querySelectorAll('.mohen-dl-btn').forEach((btn) => btn.remove());
+      return;
+    }
+    const ready = folderCache.pid === pid && folderCache.at > 0;
+    if (!ready) {
+      ensureFolderItems(pid).then(() => scheduleDecorate(60));
+      return;
+    }
+
+    try {
+      const byName = new Map();
+      for (const item of folderCache.items) {
+        const arr = byName.get(item.name) || [];
+        arr.push(item);
+        byName.set(item.name, arr);
+      }
+
+      const used = new Map();
+      let injected = 0;
+      for (const el of document.querySelectorAll('.list-item')) {
+        const textEl = el.querySelector('.list-item-text');
+        const name = (textEl ? textEl.textContent : '').trim();
+        const bucket = byName.get(name);
+        const index = used.get(name) || 0;
+        const item = bucket && bucket[index];
+        if (item) used.set(name, index + 1);
+
+        const isFile = Boolean(item) && Number(item.type) === 1;
+        let btn = el.querySelector(':scope > .mohen-dl-btn');
+        if (!isFile) {
+          if (btn) btn.remove();
+          continue;
+        }
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mohen-dl-btn';
+          btn.addEventListener('click', onInlineClick);
+          paintButton(btn, '下载');
+          el.style.position = 'relative';
+          el.appendChild(btn);
+        }
+        if (btn._item !== item) {
+          btn._item = item;
+          btn.title = `下载：${item.name}`;
+        }
+        positionButton(el, btn);
+        injected += 1;
+      }
+
+      // 诊断信息：写在页面 DOM 上，便于排查（跨世界可读）
+      document.documentElement.dataset.mohenInline = JSON.stringify({
+        pid,
+        api: folderCache.items.length,
+        dom: document.querySelectorAll('.list-item').length,
+        injected,
+      });
+      delete document.documentElement.dataset.mohenInlineError;
+    } catch (e) {
+      document.documentElement.dataset.mohenInlineError = String((e && e.stack) || e);
+    }
+  }
+
+  let decorateTimer = null;
+  function scheduleDecorate(delay = 120) {
+    clearTimeout(decorateTimer);
+    decorateTimer = setTimeout(decorateFileItems, delay);
+  }
+
+  function watchListChanges() {
+    const target = document.querySelector('#app') || document.body;
+    if (!target) return;
+    const observer = new MutationObserver(() => scheduleDecorate());
+    observer.observe(target, { childList: true, subtree: true });
+    scheduleDecorate(300);
   }
 
   async function refresh() {
@@ -392,14 +584,20 @@
 
   window.addEventListener('hashchange', () => {
     if (!state.collapsed) refresh();
+    scheduleDecorate(400);
   });
+  window.addEventListener('resize', () => scheduleDecorate(200));
   let lastHref = location.href;
   setInterval(() => {
     if (location.href !== lastHref) {
       lastHref = location.href;
       if (!state.collapsed) refresh();
+      scheduleDecorate(400);
     }
   }, 1200);
 
   render();
+  state.key = state.key || parseKey();
+  watchListChanges();
+  decorateFileItems();
 })();
